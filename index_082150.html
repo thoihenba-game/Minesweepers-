@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum
+scale=1.0, user-scalable=no" />
+<title>Minesweeper</title>
+<!-- YouTube Playables SDK: loaded before any game code -->
+<script src="https://www.youtube.com/game_api/v1"></script>
+<style>
+/* 
+=====================================================================
+Design Tokens & High-Contrast Dark / Light Theme
+=====================================================================
+*/
+:root {--bg-color: #0f172a;--surface-color: #1e293b;--text-color: #f8fafc;--hint-color: #94a3b8;--accent-color: #3b82f6;--accent-text: #ffffff;--border-subtle: rgba(148, 163, 184, 0.18);--hud-inset: rgba(2, 6, 23, 0.48);--cell-hidden: #334155;--cell-hidden-top: #475569;--cell-hidden-shadow: #1e293b;--cell-revealed: #0b1220;
+--cell-revealed-border: rgba(148, 163, 184, 0.14);--flag-accent: #f59e0b;--danger: #ef4444;--success: #10b981;
+}
+@media (prefers-color-scheme: light) {
+:root {--bg-color: #e2e8f0;--surface-color: #f8fafc;--text-color: #0f172a;--hint-color: #475569;--accent-color: #2563eb;--accent-text: #ffffff;--border-subtle: rgba(15, 23, 42, 0.12);--hud-inset: rgba(15, 23, 42, 0.08);--cell-hidden: #cbd5e1;--cell-hidden-top: #e2e8f0;--cell-hidden-shadow: #94a3b8;--cell-revealed: #f1f5f9;--cell-revealed-border: rgba(15, 23, 42, 0.12);
+}
+}
+* {
+box-sizing: border-box;-webkit-tap-highlight-color: transparent;
+user-select: none;-webkit-user-select: none;
+}
+html, body {
+margin: 0;
+padding: 0;
+width: 100%;
+height: 100dvh;
+overflow: hidden;
+background-color: var(--bg-color);
+color: var(--text-color);
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, 
+Arial, sans-serif;
+display: flex;
+justify-content: center;
+align-items: center;
+touch-action: manipulation;
+}
+/* Portrait-friendly app shell that fits viewport without scrolling */
+.app-shell {
+width: 100%;
+max-width: 480px;
+height: 100dvh;
+padding: 10px 12px 12px;
+display: flex;
+flex-direction: column;
+justify-content: space-between;
+gap: 8px;
+}
+.card {
+background-color: var(--surface-color);
+border: 1px solid var(--border-subtle);
+border-radius: 16px;
+box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+flex-shrink: 0;
+}
+/* Header row */
+.header-row {
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 0 4px;
+flex-shrink: 0;
+}
+.title-group h1 {
+margin: 0;
+font-size: clamp(1.05rem, 4.2vw, 1.25rem);
+font-weight: 800;
+letter-spacing: -0.02em;
+line-height: 1.15;
+}
+.best-badge {
+margin: 2px 0 0;
+font-size: 0.76rem;
+font-weight: 600;
+color: var(--hint-color);
+}
+.header-actions {
+display: flex;
+align-items: center;
+gap: 6px;
+}
+.icon-btn {
+width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--surface-color);
+      color: var(--text-color);
+      font-size: 1.05rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+    .icon-btn.off {
+      opacity: 0.42;
+    }
+    .icon-btn:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+    /* Difficulty selector */
+    .diff-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      padding: 4px;
+    }
+    .diff-btn {
+      border: none;
+      background: transparent;
+color: var(--hint-color);
+font-weight: 700;
+font-size: 0.78rem;
+padding: 7px 4px;
+border-radius: 11px;
+cursor: pointer;
+transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+white-space: nowrap;
+}
+.diff-btn.active {
+background-color: var(--accent-color);
+color: var(--accent-text);
+box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+/* Top HUD: Mines | Smiley | Timer */
+.hud-bar {
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 8px 12px;
+}
+.stat-pill {
+display: inline-flex;
+align-items: center;
+justify-content: center;
+gap: 6px;
+min-width: 78px;
+padding: 6px 10px;
+border-radius: 12px;
+background-color: var(--hud-inset);
+font-weight: 800;
+font-size: 0.98rem;
+font-variant-numeric: tabular-nums;
+letter-spacing: 0.02em;
+}
+.face-btn {
+width: 44px;
+height: 44px;
+border-radius: 14px;
+border: 1px solid var(--border-subtle);
+background-color: var(--hud-inset);
+font-size: 1.5rem;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+cursor: pointer;
+transition: transform 0.1s ease;
+}
+.face-btn:active {
+transform: scale(0.9);
+}
+/* Flexible centered game board container */
+.board-stage {
+flex: 1 1 auto;
+min-height: 0;
+display: flex;
+align-items: center;
+justify-content: center;
+width: 100%;
+}
+.board-card {
+padding: 7px;
+display: flex;
+justify-content: center;
+align-items: center;
+width: min(100%, 456px);
+max-height: 100%;
+aspect-ratio: 1 / 1;
+position: relative;
+overflow: hidden;
+}
+.board-grid {
+display: grid;
+width: 100%;
+height: 100%;
+gap: 3px;
+}
+.board-grid.dense {
+gap: 2px;
+}
+.board-grid.paused {
+pointer-events: none;
+filter: blur(4px);
+opacity: 0.55;
+}
+/* Individual cell */
+.cell {
+width: 100%;
+height: 100%;
+min-width: 0;
+min-height: 0;
+border-radius: 6px;
+border: none;
+padding: 0;
+margin: 0;
+display: flex;
+align-items: center;
+justify-content: center;
+font-weight: 800;
+line-height: 1;
+cursor: pointer;
+position: relative;
+transition: transform 0.07s ease, background-color 0.12s ease;
+}
+.board-grid.size-8  .cell { font-size: clamp(0.95rem, 4.8vw, 1.45rem); border-radius: 8px; 
+}
+.board-grid.size-12 .cell { font-size: clamp(0.75rem, 3.2vw, 1.05rem); border-radius: 
+6px; }
+.board-grid.size-16 .cell { font-size: clamp(0.58rem, 2.3vw, 0.85rem); border-radius: 
+4px; }
+.cell.hidden {
+background: linear-gradient(155deg, var(--cell-hidden-top), var(--cell-hidden));
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 2px 0 var(--cell-hidden
+shadow);
+}
+.cell.hidden:active {
+transform: scale(0.92);
+}
+.cell.revealed {
+background-color: var(--cell-revealed);
+border: 1px solid var(--cell-revealed-border);
+box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+animation: popIn 0.12s ease-out;
+.cell.flagged {
+background: linear-gradient(155deg, rgba(245, 158, 11, 0.28), rgba(245, 158, 11, 
+0.12)), var(--cell-hidden);
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 var(--cell-hidden
+shadow);
+}
+.cell.mine-hit {
+background-color: var(--danger) !important;
+border: 1px solid #fca5a5 !important;
+animation: shake 0.32s ease;
+}
+.cell.mine-revealed {
+background-color: rgba(239, 68, 68, 0.22);
+border: 1px solid rgba(239, 68, 68, 0.45);
+}
+.cell.wrong-flag {
+background-color: rgba(239, 68, 68, 0.28);
+border: 1px solid rgba(239, 68, 68, 0.55);
+}
+/* Classic number colors */
+.n1 { color: #38bdf8; }
+.n2 { color: #22c55e; }
+.n3 { color: #ef4444; }
+.n4 { color: #a855f7; }
+.n5 { color: #f97316; }
+.n6 { color: #14b8a6; }
+.n7 { color: #94a3b8; }
+.n8 { color: #64748b; }
+/* One-handed Dig / Flag toggle bar */
+.mode-bar {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 8px;
+padding: 5px;
+}
+.mode-btn {
+display: flex;
+align-items: center;
+justify-content: center;
+gap: 8px;
+padding: 11px 10px;
+border-radius: 12px;
+border: 1px solid transparent;
+background-color: transparent;
+color: var(--hint-color);
+font-weight: 800;
+font-size: 0.94rem;
+cursor: pointer;
+transition: all 0.16s ease;
+}
+.mode-btn.dig-active {
+background-color: var(--accent-color);
+color: var(--accent-text);
+box-shadow: 0 3px 12px rgba(0, 0, 0, 0.22);
+}
+.mode-btn.flag-active {
+background-color: var(--flag-accent);
+color: #0f172a;
+box-shadow: 0 3px 12px rgba(245, 158, 11, 0.35);
+}
+.hint-text {
+margin: 0;
+text-align: center;
+font-size: 0.72rem;
+color: var(--hint-color);
+flex-shrink: 0;
+}
+/* Subtle Pause overlay inside the board */
+.pause-overlay {
+position: absolute;
+inset: 0;
+background-color: rgba(15, 23, 42, 0.52);
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+gap: 6px;
+border-radius: 15px;
+opacity: 0;
+pointer-events: none;
+transition: opacity 0.18s ease;
+z-index: 10;
+}
+.pause-overlay.open {
+opacity: 1;
+pointer-events: auto;
+}
+.pause-pill {
+padding: 10px 22px;
+border-radius: 999px;
+background-color: var(--surface-color);
+border: 1px solid var(--border-subtle);
+color: var(--text-color);
+font-weight: 800;
+font-size: 1rem;
+letter-spacing: 0.02em;
+box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+}
+/* Win / Lose Modal */
+.modal-backdrop {
+position: fixed;
+inset: 0;
+background-color: rgba(2, 6, 23, 0.72);
+backdrop-filter: blur(4px);-webkit-backdrop-filter: blur(4px);
+display: flex;
+align-items: center;
+justify-content: center;
+padding: 20px;
+z-index: 100;
+opacity: 0;
+pointer-events: none;
+transition: opacity 0.2s ease;
+}
+.modal-backdrop.open {
+opacity: 1;
+pointer-events: auto;
+}
+    .modal-card {
+      width: 100%;
+      max-width: 310px;
+      background-color: var(--surface-color);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
+      transform: translateY(10px) scale(0.96);
+      transition: transform 0.22s ease;
+    }
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+    .modal-emoji {
+      font-size: 2.9rem;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+    .modal-title {
+      margin: 0 0 4px;
+      font-size: 1.32rem;
+      font-weight: 800;
+    }
+    .modal-subtitle {
+      margin: 0 0 16px;
+      font-size: 0.88rem;
+      color: var(--hint-color);
+    }
+.modal-stats {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 10px;
+margin-bottom: 16px;
+}
+.modal-stat-box {
+background-color: var(--hud-inset);
+border-radius: 12px;
+padding: 9px;
+}
+.modal-stat-label {
+font-size: 0.68rem;
+font-weight: 700;
+text-transform: uppercase;
+letter-spacing: 0.04em;
+color: var(--hint-color);
+}
+.modal-stat-value {
+font-size: 1.12rem;
+font-weight: 800;
+margin-top: 2px;
+font-variant-numeric: tabular-nums;
+}
+.primary-btn {
+width: 100%;
+padding: 12px 16px;
+border: none;
+border-radius: 14px;
+background-color: var(--accent-color);
+color: var(--accent-text);
+font-size: 0.98rem;
+font-weight: 800;
+cursor: pointer;
+transition: transform 0.1s ease;
+}
+.primary-btn:active {
+transform: scale(0.97);
+}
+@keyframes popIn {
+0% { transform: scale(0.84); opacity: 0.65; }
+100% { transform: scale(1); opacity: 1; }
+}
+@keyframes shake {
+0%, 100% { transform: translateX(0); }
+25% { transform: translateX(-3px); }
+50% { transform: translateX(3px); }
+75% { transform: translateX(-2px); }
+}
+</style>
+</head>
+<body>
+<main class="app-shell">
+<!-- Header -->
+<header class="header-row">
+<div class="title-group">
+<h1>Minesweeper</h1>
+<p id="bestTimeLabel" class="best-badge">Best (easy): --</p>
+</div>
+<div class="header-actions">
+<button id="hapticBtn" class="icon-btn" type="button" aria-label="Toggle Haptics" 
+title="Toggle Haptics">
+📳
+</button>
+<button id="sfxBtn" class="icon-btn" type="button" aria-label="Toggle Sound Effects" 
+title="Toggle Sound Effects">
+🔊
+</button>
+</div>
+</header>
+<!-- Difficulty Selector -->
+<section class="card diff-bar" role="tablist" aria-label="Difficulty">
+<button class="diff-btn active" type="button" data-diff="easy">Easy · 8×8</button>
+<button class="diff-btn" type="button" data-diff="medium">Medium · 12×12</button>
+<button class="diff-btn" type="button" data-diff="hard">Hard · 16×16</button>
+</section>
+<!-- Status HUD -->
+<section class="card hud-bar" aria-label="Game Status">
+<div class="stat-pill" title="Mines Remaining">
+<span aria-hidden="true">
+💣
+</span>
+<span id="mineCount">10</span>
+</div>
+<button id="resetBtn" class="face-btn" type="button" aria-label="Restart Game" 
+title="Restart Game">
+🙂
+</button>
+<div class="stat-pill" title="Elapsed Time">
+<span aria-hidden="true">
+⏱
+</span>
+<span id="timer">000</span>
+</div>
+</section>
+<!-- Game Board -->
+<div class="board-stage">
+<section class="card board-card">
+<div id="board" class="board-grid size-8" role="grid" aria-label="Minesweeper 
+Board"></div>
+<div id="pauseOverlay" class="pause-overlay" aria-hidden="true">
+<div class="pause-pill">Paused</div>
+</div>
+</section>
+</div>
+<!-- One-Handed Dig / Flag Mode Toggle -->
+<section class="card mode-bar" aria-label="Input Mode">
+<button id="modeDig" class="mode-btn dig-active" type="button">
+<span aria-hidden="true">
+⛏
+</span>
+<span>Dig</span>
+</button>
+<button id="modeFlag" class="mode-btn" type="button">
+<span aria-hidden="true">
+🚩
+</span>
+<span>Flag</span>
+</button>
+</section>
+<p class="hint-text">Right-click or long-press to flag · Tap a number to chord</p>
+</main>
+<!-- Win / Lose Overlay Modal -->
+<div id="resultModal" class="modal-backdrop" role="dialog" aria-modal="true" aria
+labelledby="modalTitle">
+<div class="modal-card">
+<div id="modalEmoji" class="modal-emoji">
+😎
+</div>
+<h2 id="modalTitle" class="modal-title">You Won!</h2>
+<p id="modalSubtitle" class="modal-subtitle">All mines cleared safely.</p>
+<div class="modal-stats">
+<div class="modal-stat-box">
+<div class="modal-stat-label">Time</div>
+<div id="modalTime" class="modal-stat-value">0s</div>
+</div>
+<div class="modal-stat-box">
+<div class="modal-stat-label">Best</div>
+<div id="modalBest" class="modal-stat-value">--</div>
+</div>
+</div>
+<button id="playAgainBtn" class="primary-btn" type="button">Play Again</button>
+</div>
+</div>
+<script>
+(function () {
+'use strict';
+// 
+=====================================================================
+// 1. YouTube Playables SDK Environment Detection
+// 
+=====================================================================
+const inPlayables = typeof ytgame !== 'undefined' && ytgame.IN_PLAYABLES_ENV;
+const STORAGE_KEY = 'yt_ms_save_v1';
+// Persistent state object (synced via ytgame.game.loadData / saveData)
+let saveState = {
+best: {
+easy: null,
+medium: null,
+hard: null
+},
+settings: {
+haptics: true,
+sfx: true
+}
+};
+let dataLoaded = false;
+function normalizeSaveState(raw) {
+if (!raw || typeof raw !== 'object') return;
+if (raw.best && typeof raw.best === 'object') {
+['easy', 'medium', 'hard'].forEach((d) => {
+const v = parseInt(raw.best[d], 10);
+if (Number.isFinite(v) && v > 0) saveState.best[d] = v;
+});
+}
+if (raw.settings && typeof raw.settings === 'object') {
+if (typeof raw.settings.haptics === 'boolean') saveState.settings.haptics = 
+raw.settings.haptics;
+if (typeof raw.settings.sfx === 'boolean') saveState.settings.sfx = raw.settings.sfx;
+}
+}
+async function loadGameData() {
+try {
+if (inPlayables) {
+const dataStr = await ytgame.game.loadData();
+if (dataStr) {
+normalizeSaveState(JSON.parse(dataStr));
+}
+} else {
+const dataStr = localStorage.getItem(STORAGE_KEY);
+if (dataStr) {
+normalizeSaveState(JSON.parse(dataStr));
+}
+}
+} catch (_) {
+// Safely fall back to defaults if storage is empty or unavailable
+} finally {
+dataLoaded = true;
+}
+}
+function saveGameData() {
+if (!dataLoaded) return;
+const payload = JSON.stringify(saveState);
+try {
+if (inPlayables) {
+ytgame.game.saveData(payload);
+} else {
+localStorage.setItem(STORAGE_KEY, payload);
+}
+} catch (_) {
+// Ignore save errors gracefully
+}
+}
+// 
+=====================================================================
+// 2. Audio Compliance (YouTube System Audio + Granular SFX Toggle)
+// 
+=====================================================================
+let ytAudioEnabled = true;
+let audioCtx = null;
+function readYtAudioState() {
+if (inPlayables) {
+try {
+ytAudioEnabled = Boolean(ytgame.system.isAudioEnabled());
+} catch (_) {
+ytAudioEnabled = true;
+}
+}
+}
+function canPlayAudio() {
+}
+return ytAudioEnabled && saveState.settings.sfx;
+function unlockAudio() {
+if (!canPlayAudio()) return;
+try {
+if (!audioCtx) {
+const Ctx = window.AudioContext || window.webkitAudioContext;
+if (Ctx) audioCtx = new Ctx();
+}
+if (audioCtx && audioCtx.state === 'suspended') {
+audioCtx.resume().catch(() => {});
+}
+} catch (_) {}
+}
+function suspendAudio() {
+try {
+if (audioCtx && audioCtx.state === 'running') {
+audioCtx.suspend().catch(() => {});
+}
+} catch (_) {}
+}
+function playTone(freq, duration, type = 'sine', volume = 0.07, endFreq = null, delay = 
+0) {
+if (!canPlayAudio()) return;
+try {
+unlockAudio();
+if (!audioCtx) return;
+const start = audioCtx.currentTime + delay;
+const osc = audioCtx.createOscillator();
+const gain = audioCtx.createGain();
+osc.type = type;
+osc.frequency.setValueAtTime(freq, start);
+if (endFreq !== null) {
+osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), start + 
+duration);
+}
+gain.gain.setValueAtTime(volume, start);
+gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+osc.connect(gain);
+gain.connect(audioCtx.destination);
+osc.start(start);
+osc.stop(start + duration);
+} catch (_) {}
+}
+const sfx = {
+dig: () => playTone(520, 0.05, 'triangle', 0.06, 330),
+flood: () => {
+playTone(360, 0.14, 'sine', 0.05, 760);
+playTone(540, 0.12, 'triangle', 0.04, 880, 0.04);
+},
+flag: () => playTone(460, 0.065, 'square', 0.032, 640),
+unflag: () => playTone(380, 0.055, 'square', 0.028, 260),
+chord: () => {
+playTone(587.33, 0.08, 'triangle', 0.05);
+playTone(880, 0.11, 'sine', 0.05, null, 0.04);
+},
+explosion: () => {
+playTone(150, 0.36, 'sawtooth', 0.14, 34);
+playTone(95, 0.28, 'square', 0.09, 26, 0.06);
+},
+win: () => {
+playTone(523.25, 0.11, 'triangle', 0.08, null, 0);
+playTone(659.25, 0.11, 'triangle', 0.08, null, 0.095);
+playTone(783.99, 0.15, 'triangle', 0.09, null, 0.19);
+}
+playTone(1046.5, 0.28, 'triangle', 0.09, null, 0.295);
+};
+// 
+=====================================================================
+// 3. Haptic Vibration (navigator.vibrate)
+// 
+=====================================================================
+function triggerVibrate(pattern) {
+if (!saveState.settings.haptics) return;
+try {
+if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+navigator.vibrate(pattern);
+}
+} catch (_) {}
+}
+const haptic = {
+dig:      () => triggerVibrate(12),
+flood:    () => triggerVibrate(20),
+flag:     () => triggerVibrate(18),
+chord:    () => triggerVibrate(25),
+uiSelect: () => triggerVibrate(10),
+win:      () => triggerVibrate([40, 60, 40, 60, 120]),
+lose:     () => triggerVibrate([120, 40, 180])
+};
+// 
+=====================================================================
+// 4. Game Configuration & State
+// 
+=====================================================================
+const DIFFICULTIES = {
+easy:   { rows: 8,  cols: 8,  mines: 10 },
+medium: { rows: 12, cols: 12, mines: 24 },
+hard:   { rows: 16, cols: 16, mines: 48 }
+};
+let currentDiff = 'easy';
+let rows = 8;
+let cols = 8;
+let totalMines = 10;
+let grid = [];
+let firstClick = true;
+let gameOver = false;
+let gameWon = false;
+let isPaused = false;
+let revealedCount = 0;
+let flagCount = 0;
+let mode = 'dig'; // 'dig' | 'flag'
+let timerId = null;
+let elapsedSeconds = 0;
+let longPressTimer = null;
+let longPressTriggered = false;
+// DOM elements
+const boardEl = document.getElementById('board');
+const pauseOverlayEl = document.getElementById('pauseOverlay');
+const mineCountEl = document.getElementById('mineCount');
+const timerEl = document.getElementById('timer');
+const resetBtn = document.getElementById('resetBtn');
+const bestTimeLabel = document.getElementById('bestTimeLabel');
+const hapticBtn = document.getElementById('hapticBtn');
+const sfxBtn = document.getElementById('sfxBtn');
+const modeDigBtn = document.getElementById('modeDig');
+const modeFlagBtn = document.getElementById('modeFlag');
+const diffButtons = document.querySelectorAll('.diff-btn');
+const resultModal = document.getElementById('resultModal');
+const modalEmoji = document.getElementById('modalEmoji');
+const modalTitle = document.getElementById('modalTitle');
+const modalSubtitle = document.getElementById('modalSubtitle');
+const modalTime = document.getElementById('modalTime');
+const modalBest = document.getElementById('modalBest');
+const playAgainBtn = document.getElementById('playAgainBtn');
+// 
+=====================================================================
+// 5. UI Helpers
+// 
+=====================================================================
+function updateHapticUI() {
+const enabled = saveState.settings.haptics;
+hapticBtn.textContent = enabled ? '
+📳
+' : '
+📴
+';
+hapticBtn.classList.toggle('off', !enabled);
+hapticBtn.setAttribute('aria-pressed', String(enabled));
+}
+function updateAudioUI() {
+const effectiveOn = ytAudioEnabled && saveState.settings.sfx;
+sfxBtn.textContent = effectiveOn ? '
+🔊
+' : '
+🔇
+';
+sfxBtn.classList.toggle('off', !saveState.settings.sfx);
+sfxBtn.disabled = !ytAudioEnabled;
+sfxBtn.title = ytAudioEnabled
+? 'Toggle Sound Effects'
+: 'Muted by YouTube Audio Settings';
+sfxBtn.setAttribute('aria-pressed', String(saveState.settings.sfx));
+}
+function updateBestLabel() {
+const val = saveState.best[currentDiff];
+bestTimeLabel.textContent = val ? `Best (${currentDiff}): ${val}s` : `Best 
+(${currentDiff}): --`;
+}
+function formatTimer(sec) {
+return String(Math.min(sec, 999)).padStart(3, '0');
+}
+function stopTimer() {
+if (timerId !== null) {
+clearInterval(timerId);
+timerId = null;
+}
+}
+function runTimerInterval() {
+stopTimer();
+timerId = setInterval(() => {
+elapsedSeconds++;
+timerEl.textContent = formatTimer(elapsedSeconds);
+}, 1000);
+}
+function startTimer() {
+elapsedSeconds = 0;
+timerEl.textContent = '000';
+runTimerInterval();
+}
+function inBounds(r, c) {
+return r >= 0 && r < rows && c >= 0 && c < cols;
+}
+function getNeighbors(r, c) {
+const res = [];
+for (let dr = -1; dr <= 1; dr++) {
+for (let dc = -1; dc <= 1; dc++) {
+if (dr === 0 && dc === 0) continue;
+const nr = r + dr;
+const nc = c + dc;
+if (inBounds(nr, nc)) res.push([nr, nc]);
+}
+}
+return res;
+}
+function getCellEl(r, c) {
+return boardEl.children[r * cols + c] || null;
+}
+function closeModal() {
+resultModal.classList.remove('open');
+}
+function openModal(won, isNewRecord) {
+const best = saveState.best[currentDiff];
+if (won) {
+modalEmoji.textContent = isNewRecord ? '
+🏆
+' : '
+😎
+';
+modalTitle.textContent = isNewRecord ? 'New Best Time!' : 'You Won!';
+modalSubtitle.textContent = isNewRecord
+? `Cleared ${rows}×${cols} in record time!`
+: 'All mines cleared safely.';
+} else {
+modalEmoji.textContent = '
+😵
+';
+modalTitle.textContent = 'Boom!';
+modalSubtitle.textContent = 'You hit a mine. Try again!';
+}
+modalTime.textContent = `${elapsedSeconds}s`;
+modalBest.textContent = best ? `${best}s` : '--';
+resultModal.classList.add('open');
+}
+// 
+=====================================================================
+// 6. Pause / Resume Compliance (YouTube Playables SDK)
+// 
+=====================================================================
+function handlePause() {
+if (isPaused) return;
+isPaused = true;
+clearTimeout(longPressTimer);
+stopTimer();
+boardEl.classList.add('paused');
+pauseOverlayEl.classList.add('open');
+pauseOverlayEl.setAttribute('aria-hidden', 'false');
+suspendAudio();
+saveGameData();
+}
+function handleResume() {
+if (!isPaused) return;
+isPaused = false;
+boardEl.classList.remove('paused');
+pauseOverlayEl.classList.remove('open');
+pauseOverlayEl.setAttribute('aria-hidden', 'true');
+if (!firstClick && !gameOver) {
+runTimerInterval();
+}
+}
+// 
+=====================================================================
+// 7. Board Initialization & First-Click-Safe Mine Generation
+// 
+=====================================================================
+function initGame(diff = currentDiff) {
+currentDiff = diff;
+const cfg = DIFFICULTIES[currentDiff];
+rows = cfg.rows;
+cols = cfg.cols;
+totalMines = cfg.mines;
+stopTimer();
+elapsedSeconds = 0;
+firstClick = true;
+gameOver = false;
+gameWon = false;
+revealedCount = 0;
+flagCount = 0;
+timerEl.textContent = '000';
+mineCountEl.textContent = String(totalMines);
+resetBtn.textContent = '
+🙂
+';
+closeModal();
+updateBestLabel();
+grid = Array.from({ length: rows }, () =>
+Array.from({ length: cols }, () => ({
+mine: false,
+revealed: false,
+flagged: false,
+count: 0,
+hit: false
+}))
+);
+boardEl.className = `board-grid size-${cols}${cols >= 12 ? ' dense' : ''}${isPaused ? 
+' paused' : ''}`;
+boardEl.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+boardEl.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+boardEl.innerHTML = '';
+const frag = document.createDocumentFragment();
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'cell hidden';
+btn.dataset.r = String(r);
+btn.dataset.c = String(c);
+btn.setAttribute('role', 'gridcell');
+btn.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}`);
+frag.appendChild(btn);
+}
+}
+boardEl.appendChild(frag);
+}
+function placeMines(safeR, safeC) {
+const forbidden = new Set([`${safeR},${safeC}`]);
+for (const [nr, nc] of getNeighbors(safeR, safeC)) {
+forbidden.add(`${nr},${nc}`);
+}
+let placed = 0;
+while (placed < totalMines) {
+const r = Math.floor(Math.random() * rows);
+const c = Math.floor(Math.random() * cols);
+const key = `${r},${c}`;
+if (!forbidden.has(key) && !grid[r][c].mine) {
+grid[r][c].mine = true;
+placed++;
+}
+}
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+if (grid[r][c].mine) continue;
+let count = 0;
+for (const [nr, nc] of getNeighbors(r, c)) {
+if (grid[nr][nc].mine) count++;
+}
+grid[r][c].count = count;
+}
+}
+}
+// 
+=====================================================================
+// 8. Rendering & Gameplay Mechanics
+// 
+=====================================================================
+function renderCell(r, c) {
+const cell = grid[r][c];
+const el = getCellEl(r, c);
+if (!el) return;
+el.className = 'cell';
+el.textContent = '';
+if (cell.revealed) {
+if (cell.mine) {
+el.classList.add(cell.hit ? 'mine-hit' : 'mine-revealed');
+el.textContent = '
+💣
+';
+} else {
+el.classList.add('revealed');
+if (cell.count > 0) {
+el.classList.add(`n${cell.count}`);
+el.textContent = String(cell.count);
+}
+}
+} else {
+if (gameOver && !gameWon && cell.mine && !cell.flagged) {
+el.classList.add('mine-revealed');
+el.textContent = '
+💣
+';
+} else if (gameOver && !gameWon && cell.flagged && !cell.mine) {
+el.classList.add('wrong-flag');
+el.textContent = '
+❌
+';
+} else if (cell.flagged) {
+el.classList.add('flagged');
+el.textContent = '
+🚩
+';
+} else {
+el.classList.add('hidden');
+}
+}
+}
+function toggleFlag(r, c) {
+if (gameOver || isPaused) return;
+const cell = grid[r][c];
+if (cell.revealed) return;
+cell.flagged = !cell.flagged;
+flagCount += cell.flagged ? 1 : -1;
+mineCountEl.textContent = String(totalMines - flagCount);
+renderCell(r, c);
+haptic.flag();
+if (cell.flagged) sfx.flag();
+else sfx.unflag();
+}
+function revealCell(r, c, isRoot = true) {
+if (gameOver || isPaused) return;
+const cell = grid[r][c];
+if (cell.revealed || cell.flagged) return;
+if (firstClick) {
+firstClick = false;
+placeMines(r, c);
+startTimer();
+}
+if (cell.mine) {
+cell.revealed = true;
+cell.hit = true;
+handleLoss();
+return;
+}
+// BFS flood-fill reveal
+const queue = [[r, c]];
+let opened = 0;
+while (queue.length > 0) {
+const [cr, cc] = queue.shift();
+const cur = grid[cr][cc];
+if (cur.revealed || cur.flagged || cur.mine) continue;
+cur.revealed = true;
+revealedCount++;
+opened++;
+renderCell(cr, cc);
+if (cur.count === 0) {
+for (const [nr, nc] of getNeighbors(cr, cc)) {
+const neighbor = grid[nr][nc];
+if (!neighbor.revealed && !neighbor.flagged && !neighbor.mine) {
+queue.push([nr, nc]);
+}
+}
+}
+}
+if (isRoot && opened > 0) {
+if (opened > 1) {
+haptic.flood();
+sfx.flood();
+} else {
+haptic.dig();
+sfx.dig();
+}
+}
+checkWin();
+}
+function chordCell(r, c) {
+if (gameOver || isPaused) return;
+const cell = grid[r][c];
+if (!cell.revealed || cell.count <= 0) return;
+const neighbors = getNeighbors(r, c);
+const adjFlags = neighbors.filter(([nr, nc]) => grid[nr][nc].flagged).length;
+if (adjFlags === cell.count) {
+let didOpen = false;
+for (const [nr, nc] of neighbors) {
+if (!grid[nr][nc].revealed && !grid[nr][nc].flagged) {
+didOpen = true;
+revealCell(nr, nc, false);
+if (gameOver) return;
+}
+}
+if (didOpen) {
+haptic.chord();
+sfx.chord();
+}
+}
+}
+function handleLoss() {
+gameOver = true;
+gameWon = false;
+stopTimer();
+resetBtn.textContent = '
+😵
+';
+haptic.lose();
+sfx.explosion();
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+renderCell(r, c);
+}
+}
+setTimeout(() => openModal(false, false), 380);
+}
+function checkWin() {
+if (gameOver) return;
+const safeTotal = rows * cols - totalMines;
+if (revealedCount === safeTotal) {
+gameOver = true;
+gameWon = true;
+stopTimer();
+resetBtn.textContent = '
+😎
+';
+haptic.win();
+sfx.win();
+for (let r = 0; r < rows; r++) {
+for (let c = 0; c < cols; c++) {
+if (grid[r][c].mine && !grid[r][c].flagged) {
+grid[r][c].flagged = true;
+renderCell(r, c);
+}
+}
+}
+flagCount = totalMines;
+mineCountEl.textContent = '0';
+const prevBest = saveState.best[currentDiff];
+const isNewRecord = !prevBest || elapsedSeconds < prevBest;
+if (isNewRecord && elapsedSeconds > 0) {
+saveState.best[currentDiff] = elapsedSeconds;
+updateBestLabel();
+saveGameData();
+}
+setTimeout(() => openModal(true, isNewRecord), 320);
+}
+}
+// 
+=====================================================================
+// 9. Event Wiring
+// 
+=====================================================================
+function handleCellTap(r, c) {
+if (gameOver || isPaused) return;
+unlockAudio();
+const cell = grid[r][c];
+if (cell.revealed) {
+chordCell(r, c);
+} else if (mode === 'flag') {
+toggleFlag(r, c);
+} else {
+revealCell(r, c, true);
+}
+}
+boardEl.addEventListener('contextmenu', (e) => {
+e.preventDefault();
+if (isPaused) return;
+unlockAudio();
+const cellEl = e.target.closest('.cell');
+if (!cellEl) return;
+toggleFlag(parseInt(cellEl.dataset.r, 10), parseInt(cellEl.dataset.c, 10));
+});
+boardEl.addEventListener('touchstart', (e) => {
+if (gameOver || isPaused) return;
+unlockAudio();
+const cellEl = e.target.closest('.cell');
+if (!cellEl) return;
+longPressTriggered = false;
+const r = parseInt(cellEl.dataset.r, 10);
+const c = parseInt(cellEl.dataset.c, 10);
+clearTimeout(longPressTimer);
+longPressTimer = setTimeout(() => {
+longPressTriggered = true;
+toggleFlag(r, c);
+}, 380);
+}, { passive: true });
+boardEl.addEventListener('touchend', () => clearTimeout(longPressTimer));
+boardEl.addEventListener('touchmove', () => clearTimeout(longPressTimer));
+boardEl.addEventListener('click', (e) => {
+if (isPaused) return;
+const cellEl = e.target.closest('.cell');
+if (!cellEl) return;
+if (longPressTriggered) {
+longPressTriggered = false;
+return;
+}
+handleCellTap(parseInt(cellEl.dataset.r, 10), parseInt(cellEl.dataset.c, 10));
+});
+function setMode(nextMode) {
+if (isPaused) return;
+unlockAudio();
+mode = nextMode;
+if (mode === 'dig') {
+modeDigBtn.classList.add('dig-active');
+modeFlagBtn.classList.remove('flag-active');
+} else {
+modeDigBtn.classList.remove('dig-active');
+modeFlagBtn.classList.add('flag-active');
+}
+}
+haptic.uiSelect();
+modeDigBtn.addEventListener('click', () => setMode('dig'));
+modeFlagBtn.addEventListener('click', () => setMode('flag'));
+diffButtons.forEach((btn) => {
+btn.addEventListener('click', () => {
+if (isPaused) return;
+unlockAudio();
+const diff = btn.dataset.diff;
+if (!DIFFICULTIES[diff]) return;
+diffButtons.forEach((b) => b.classList.remove('active'));
+btn.classList.add('active');
+haptic.uiSelect();
+initGame(diff);
+});
+});
+resetBtn.addEventListener('click', () => {
+if (isPaused) return;
+unlockAudio();
+haptic.uiSelect();
+initGame(currentDiff);
+});
+playAgainBtn.addEventListener('click', () => {
+unlockAudio();
+haptic.uiSelect();
+initGame(currentDiff);
+});
+resultModal.addEventListener('click', (e) => {
+if (e.target === resultModal) closeModal();
+});
+hapticBtn.addEventListener('click', () => {
+saveState.settings.haptics = !saveState.settings.haptics;
+updateHapticUI();
+saveGameData();
+if (saveState.settings.haptics) {
+haptic.uiSelect();
+}
+});
+sfxBtn.addEventListener('click', () => {
+if (!ytAudioEnabled) return;
+saveState.settings.sfx = !saveState.settings.sfx;
+updateAudioUI();
+saveGameData();
+if (canPlayAudio()) {
+unlockAudio();
+sfx.dig();
+} else {
+suspendAudio();
+}
+});
+// 
+=====================================================================
+// 10. Startup Sequence (Load Data -> Render -> Signal Playables Ready)
+// 
+=====================================================================
+async function boot() {
+readYtAudioState();
+// Render initial board immediately so firstFrameReady fires quickly
+initGame('easy');
+updateHapticUI();
+updateAudioUI();
+if (inPlayables) {
+try {
+ytgame.game.firstFrameReady();
+} catch (_) {}
+try {
+ytgame.system.onAudioEnabledChange((enabled) => {
+ytAudioEnabled = Boolean(enabled);
+updateAudioUI();
+if (!ytAudioEnabled) {
+suspendAudio();
+}
+});
+} catch (_) {}
+try {
+ytgame.system.onPause(handlePause);
+ytgame.system.onResume(handleResume);
+} catch (_) {}
+}
+// Await cloud/local data before any saveData() calls
+await loadGameData();
+updateHapticUI();
+updateAudioUI();
+updateBestLabel();
+if (inPlayables) {
+try {
+ytgame.game.gameReady();
+} catch (_) {}
+}
+}
+boot();
+})();
+</script>
+</body>
+</html>
